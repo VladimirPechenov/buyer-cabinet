@@ -5,10 +5,10 @@
 | Где | Что находится | Что открывает проверяющий |
 | --- | --- | --- |
 | GitHub Pages | Автономный HTML, учебная заявка, шрифты и PDF | Основное демо без ожидания API |
-| Render Free | Один Docker-контейнер с Fastify, собранным React и Swagger UI | Вторую ссылку для проверки сохранения истории |
-| Neon Free | PostgreSQL 17 со схемой Prisma и учебными данными | Доступ к БД проверяющему не нужен |
+| Render Free | Один веб-сервис Node.js с Fastify, собранным React и Swagger UI | Вторую ссылку для проверки сохранения истории |
+| Neon Free | PostgreSQL 18 со схемой Prisma и учебными данными | Доступ к БД проверяющему не нужен |
 
-Действующие ссылки — [кабинет покупателя](https://vladimirpechenov.github.io/buyer-cabinet/) и [репозиторий](https://github.com/VladimirPechenov/buyer-cabinet). Адреса с USERNAME и SERVICE ниже иллюстрируют выпуск из своей копии проекта. Используются фактические адреса из панелей сервисов. Локальная сборка и CI ничего не публикуют. Отправка исходников на GitHub, запуск выпуска Pages, создание проекта Neon и подтверждение Blueprint в Render — отдельные внешние действия.
+Действующие ссылки — [кабинет покупателя](https://vladimirpechenov.github.io/buyer-cabinet/) · [серверная версия](https://snabport-cabinet.onrender.com/) · [репозиторий](https://github.com/VladimirPechenov/buyer-cabinet). Адреса с USERNAME и SERVICE ниже иллюстрируют выпуск из своей копии проекта. Используются фактические адреса из панелей сервисов. Локальная сборка и CI ничего не публикуют. Отправка исходников на GitHub, запуск выпуска Pages, создание проекта Neon и подтверждение Blueprint в Render — отдельные внешние действия.
 
 ## 1. Проверка перед выпуском
 
@@ -54,40 +54,36 @@ git push -u origin main
 
 [Настройка источника Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [Публикация из GitHub Actions](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 
-## 4. Подготовка отдельной базы Neon
+## 4. Подготовка базы Neon Free
 
-1. В Neon выбирается Free, создаётся отдельный проект с PostgreSQL 17. Рекомендуется регион AWS Frankfurt рядом с веб-сервисом. В Connect выбираются одна ветка, одна база и роль с правами на создание таблиц. Используются две строки для той же базы с включённым TLS.
-2. При выключенном Connection pooling копируется прямая строка. В корне проекта локально создаётся файл `.env.neon` из одной строки `DATABASE_URL_UNPOOLED="ПРЯМАЯ_СТРОКА_ИЗ_NEON"`. Сохраняются параметры TLS из панели. Хост прямого подключения не содержит -pooler. Файл игнорируется Git и исключён из Docker-сборки.
-3. При включённом Connection pooling получается адрес с -pooler. Он предназначен для переменной DATABASE_URL в Render. Оба адреса содержат пароль. Их нельзя добавлять в README, YAML, снимки экрана или переменные VITE_*.
+В Neon создаётся отдельный проект. Для этой публикации использованы PostgreSQL 18, AWS Frankfurt, ветка production и база neondb. Для локального запуска и CI используется PostgreSQL 17. В Connect копируются две строки с параметрами TLS для одной и той же ветки, базы и роли. В Render они сохраняются как переменные окружения.
 
-После npm ci выполняются команды из корня проекта.
+| Переменная | Настройка в Neon | Назначение |
+| --- | --- | --- |
+| DATABASE_URL | Connection pooling включён, имя хоста содержит -pooler | Запросы Fastify через Prisma |
+| DATABASE_URL_UNPOOLED | Connection pooling выключен | Миграции и первичная загрузка заявки |
+
+Строки содержат пароль и не включаются в Git, клиентские переменные VITE_* и журналы. Пул и прямое подключение одной роли имеют одинаковые права. Для промышленной системы нужны отдельные роли для миграций и приложения.
+
+## 5. Серверное демо на Render Free
+
+1. В New → Web Service → Public Git Repository указывается `https://github.com/VladimirPechenov/buyer-cabinet`. Выбираются ветка main, регион Frankfurt и тариф Free. Для этой публикации выбрана среда **Node** вручную, поскольку Render распознаёт Dockerfile автоматически. Для нового экземпляра потребуется свободное имя.
+2. Помимо двух переменных из раздела 4 устанавливаются `NODE_VERSION=24.13.0`, `HOST=0.0.0.0`, `NODE_ENV=production` и `COOKIE_SECURE=true`. Порт передаётся Render. Start Command — `npm start`, Health Check Path — `/`, Auto-Deploy — Off.
+3. В поле Build Command указывается одна команда.
 
 ```sh
-npm run generate
-npm run db:neon
+npm ci --include=dev && npm run generate && npm run build && npm test && DATABASE_URL="$DATABASE_URL_UNPOOLED" npm run db:setup
 ```
 
-[Проверка формата](../scripts/neon.mjs) работает без подключения. Она не устанавливает, действителен ли пароль. После сверки целевой ветки и базы следующая команда **изменит выбранную базу Neon**.
+Сборка проверяет типы, клиент и модель до изменения схемы. Только для db:setup адрес переопределяется прямой строкой. Prisma применяет миграции, затем [seed](../prisma/seed.ts) создаёт недостающую заявку и PDF. При повторном запуске существующая заявка сохраняется. На бесплатном тарифе шаг Pre-Deploy недоступен. Миграции выполняются во время сборки, поэтому должны быть совместимы с предыдущей версией приложения. При обычном пробуждении сервиса миграции не запускаются.
 
-```sh
-npm run db:neon -- --apply
-```
+4. После Deploy Web Service и статуса Live проверяются [главная страница](https://snabport-cabinet.onrender.com/), [связь с БД](https://snabport-cabinet.onrender.com/api/health) и [Swagger UI](https://snabport-cabinet.onrender.com/docs/). HTTP-проба корня не выполняет запросы к Neon. Для последующих выпусков используется Manual Deploy после проверки коммита.
 
-Сценарий передаёт прямую строку в DATABASE_URL только дочернего процесса и вызывает `npm run db:setup`. Prisma 6 применяет ожидающие миграции, затем [seed](../prisma/seed.ts) создаёт учебную заявку и PDF. Повторный запуск сохраняет существующую заявку и события. При изменении схемы команда повторяется до обновления сервиса. В рабочей среде перед миграцией потребовалась бы резервная копия.
+### Альтернативный вариант через Docker
 
-Прямая строка и строка с пулом могут содержать пароль одной роли. Разница между адресами сама по себе не разграничивает права. Для промышленной системы потребуются отдельные роли.
+[render.yaml](../render.yaml) описывает отдельный вариант с готовым Dockerfile. Для уже работающего сервиса повторно создавать Blueprint не нужно. В таком варианте схему следует подготовить отдельно перед первым запуском и при добавлении миграций. После npm ci и npm run generate в локальном файле .env.neon задаётся DATABASE_URL_UNPOOLED. [Проверка формата](../scripts/neon.mjs) запускается командой `npm run db:neon` без сети. Команда `npm run db:neon -- --apply` изменяет выбранную базу. Для Docker-сервиса при создании Blueprint передаётся только DATABASE_URL с пулом.
 
-[Подключение Prisma к Neon](https://neon.com/docs/guides/prisma) · [Лимиты Neon Free](https://neon.com/docs/introduction/plans).
-
-## 5. Серверное демо на Render
-
-1. В Render Dashboard выбирается New → Blueprint, подключается нужный репозиторий, ветка main и [render.yaml](../render.yaml). При конфликте уникального имени сервиса нужно выбрать свободное имя в конфигурации перед созданием.
-2. В плане должен присутствовать только один Web Service с Docker, Free, Frankfurt. Не нужны платная база Render, диск, фоновый процесс, собственный домен и pre-deploy команда. Если интерфейс предлагает оплату, создание ресурсов стоит остановить до выяснения условий.
-3. В поле DATABASE_URL передаётся строка Neon с -pooler и TLS. Значение запрашивается при создании благодаря `sync: false`. Далее оно меняется в Environment сервиса. Для ручного управления конфигурацией отключается Auto Sync самого Blueprint. Автовыпуск кода веб-сервиса выключен отдельно через `autoDeployTrigger: "off"`.
-4. Подтверждение плана создаёт сервис и запускает первый выпуск. [Dockerfile](../Dockerfile) собирает приложение с Node.js 24. В итоговом контейнере запускается [Fastify](../backend/server.ts) на 0.0.0.0 и порту из PORT. HTTPS обслуживает Render. COOKIE_SECURE=true включает защищённую cookie. Браузер запрашивает /api на этом же домене.
-5. После статуса Live копируется адрес вида `https://SERVICE.onrender.com/`. Конфигурация проверяет главную страницу без SQL-запроса при каждой пробе. Дополнительно требуется открыть /api/health и саму заявку. При изменении кода используется Manual Deploy проверенного коммита. При изменении YAML нужна отдельная синхронизация Blueprint.
-
-[Создание Blueprint](https://render.com/docs/infrastructure-as-code) · [Спецификация render.yaml](https://render.com/docs/blueprint-spec) · [Проверки доступности](https://render.com/docs/health-checks).
+[Подключение Prisma к Neon](https://neon.com/docs/guides/prisma) · [Сервисы Render](https://render.com/docs/web-services) · [Проверки доступности](https://render.com/docs/health-checks).
 
 ## 6. Приёмка и ограничения
 
