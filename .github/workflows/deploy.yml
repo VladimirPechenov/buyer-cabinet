@@ -1,0 +1,53 @@
+name: Ручной выпуск кабинета
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Для выпуска введите DEPLOY
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: snabport-production
+  cancel-in-progress: false
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'DEPLOY'
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Установка проверенного коммита на настроенный Linux-сервер
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          LOGIN: ${{ secrets.DEPLOY_USER }}
+          KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$HOST" && test -n "$LOGIN" && test -n "$KEY" && test -n "$KNOWN_HOSTS" || exit 1
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          trap 'rm -f ~/.ssh/id_ed25519' EXIT
+          git archive --format=tar HEAD | ssh -o StrictHostKeyChecking=yes -o BatchMode=yes "$LOGIN@$HOST" "bash -eu -c '
+            cd /opt/snabport
+            test -s .env
+            grep -q ^COOKIE_SECURE=true .env
+            grep -Eq \"^POSTGRES_PASSWORD=[a-zA-Z0-9_-]{24,}$\" .env
+            mkdir -p releases/$GITHUB_SHA
+            tar xf - -C releases/$GITHUB_SHA
+            cd releases/$GITHUB_SHA
+            docker compose --env-file /opt/snabport/.env -p snabport up -d --build
+            curl --retry 40 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:3000/api/health
+            ln -sfn /opt/snabport/releases/$GITHUB_SHA /opt/snabport/current
+          '"
+

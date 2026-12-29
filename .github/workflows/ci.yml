@@ -1,0 +1,48 @@
+name: Проверка кабинета
+on:
+  push:
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: cabinet
+          POSTGRES_DB: cabinet
+          POSTGRES_PASSWORD: ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cabinet -d cabinet"
+          --health-interval 5s --health-timeout 4s --health-retries 15
+    env:
+      DATABASE_URL: postgresql://cabinet:ci_only@127.0.0.1:5432/cabinet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run generate
+      - run: npm run db:setup
+      - run: npm run build
+      - run: npm test
+      - run: npm run test:api
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:pages
+      - run: npm run test:e2e
+      - name: Проверка контейнеров с отдельной базой
+        run: |
+          docker compose config --quiet
+          docker compose up -d --build
+          curl --retry 40 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:3000/api/health
+          E2E_URL=http://127.0.0.1:3000 npm run test:e2e -- --project=desktop
+      - if: always()
+        run: docker compose down

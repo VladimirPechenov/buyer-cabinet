@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Единственный бесплатный веб-сервис. База создаётся отдельно в Neon.
+services:
+  - type: web
+    name: snabport-cabinet
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: main
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Главная страница проверяет Fastify без SQL-запроса при каждой пробе.
+    # Готовность PostgreSQL после выпуска проверяется отдельно через /api/health.
+    healthCheckPath: /
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: NODE_ENV
+        value: production

@@ -1,0 +1,18 @@
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+offline/
+coverage/
+*.log
+*.local
+.vscode/
+test-results/
+playwright-report/
+.DS_Store
+.demo-pg/
+
+# Файлы Neon CLI и локальные секреты
+.neon/
+.env.neon

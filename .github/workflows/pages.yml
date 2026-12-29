@@ -1,0 +1,54 @@
+name: GitHub Pages — ручная публикация демо
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Для публикации из main введите PAGES
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'PAGES'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:pages
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:pages
+      # В артефакте только проверенный автономный HTML. Секреты БД здесь не нужны.
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: offline
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Разместить проверенную сборку
+        id: deploy
+        uses: actions/deploy-pages@v4

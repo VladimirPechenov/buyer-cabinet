@@ -1,0 +1,55 @@
+{
+  "name": "buyer-cabinet",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:offline": "vite --mode offline",
+    "generate": "prisma generate",
+    "db:setup": "prisma migrate deploy && node --env-file-if-exists=.env prisma/seed.ts",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build && vite build --mode offline",
+    "start": "node --env-file-if-exists=.env backend/server.ts",
+    "test": "vitest run tests/model.test.ts",
+    "test:api": "node --env-file-if-exists=.env node_modules/vitest/vitest.mjs run tests/api.test.ts",
+    "test:e2e": "playwright test",
+    "format": "prettier --write \"frontend/**/*.{ts,tsx}\" \"shared/*.ts\" \"backend/*.ts\" \"tests/**/*.ts\" \"prisma/*.ts\" \"*.ts\"",
+    "build:pages": "vite build --mode offline",
+    "test:pages": "node scripts/test-pages.mjs",
+    "db:neon": "node scripts/neon.mjs"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/rate-limit": "^11.3.1",
+    "@fastify/static": "^11.0.0",
+    "@fastify/swagger": "^9.10.0",
+    "@fastify/swagger-ui": "^6.1.5",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@fontsource-variable/manrope": "^6.0.0",
+    "@prisma/client": "^6.19.2",
+    "fastify": "^5.12.10",
+    "fastify-type-provider-zod": "^7.0.0",
+    "lucide-react": "^1.96.0",
+    "pdfjs-dist": "^5.7.284",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "prettier": "^3.10.3",
+    "prisma": "^6.19.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4",
+    "vitest": "^4.1.12"
+  }
+}
